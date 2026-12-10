@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Type Weave</title>
+<style>
+  :root { --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --acc: #fff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: var(--mono); }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: none; }
+  .hud { position: fixed; z-index: 2; color: var(--acc, #fff); font-size: 10px; letter-spacing: .18em;
+    text-transform: uppercase; pointer-events: none; }
+  .tl { top: 18px; left: 18px; }
+  .tl b { font-size: 13px; letter-spacing: .26em; display: block; margin-bottom: 6px; }
+  .tl span { color: rgba(255,255,255,.4); }
+  .bl { left: 18px; bottom: 18px; color: rgba(255,255,255,.32); line-height: 1.9; }
+  .bl b { display: block; color: rgba(255,255,255,.88); font-size: 11px; letter-spacing: .24em; }
+  .br { right: 18px; bottom: 18px; text-align: right; color: rgba(255,255,255,.32); line-height: 1.9; }
+  .br b { color: rgba(255,255,255,.75); font-size: 11px; letter-spacing: .24em; }
+  .tr { top: 18px; right: 18px; text-align: right; line-height: 1.9; }
+  .tr b { font-size: 13px; letter-spacing: .26em; display: block; }
+  .tr span { color: rgba(255,255,255,.4); }
+  #cur { position: fixed; z-index: 4; width: 26px; height: 26px; margin: -13px 0 0 -13px;
+    border: 1px solid #fff; border-radius: 50%; pointer-events: none; mix-blend-mode: difference;
+    transform: translate(-999px,-999px); transition: width .2s, height .2s, margin .2s; }
+  #cur.on { width: 60px; height: 60px; margin: -30px 0 0 -30px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cur"></div>
+
+<div class="hud tl"><b>AGGIE PRIDE</b><span>TYPE WEAVE</span></div>
+<div class="hud tr"><b>NEW JERSEY</b><span>JULY 7</span></div>
+<div class="hud bl"><b>BOSS LADY</b>SWING 5 SWING<br>HOLD TO PULL IN</div>
+<div class="hud br"><b>JULY 7</b><br>G <span id="g">0</span> CELLS</div>
+
+
+<script>
+(() => {
+  const c = document.getElementById('c');
+  const ctx = c.getContext('2d');
+  const cur = document.getElementById('cur');
+  const GLYPHS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/\\|:.+*=—';
+  let W = 0, H = 0, DPR = Math.min(devicePixelRatio || 1, 2);
+  const CELL_X = 24, CELL_Y = 26;
+  let cells = [];
+  let mx = -9999, my = -9999, down = false, t = 0;
+
+  function buildMask() {
+    const m = document.createElement('canvas');
+    m.width = Math.max(2, W); m.height = Math.max(2, H);
+    const mc = m.getContext('2d', { willReadFrequently: true });
+    mc.fillStyle = '#000'; mc.fillRect(0, 0, m.width, m.height);
+    mc.fillStyle = '#fff'; mc.textAlign = 'center'; mc.textBaseline = 'middle';
+    let size = Math.min(H * 0.34, 200);
+    mc.font = '800 ' + size + 'px Arial, sans-serif';
+    const tw = mc.measureText('DENISE BEST').width;
+    if (tw > W * 0.78) { size *= (W * 0.78) / tw; mc.font = '800 ' + size + 'px Arial, sans-serif'; }
+    mc.fillText('DENISE BEST', W / 2, H / 2);
+    return mc;
+  }
+
+  function build() {
+    cells = [];
+    const cols = Math.ceil(W / CELL_X) + 1;
+    const rows = Math.ceil(H / CELL_Y) + 1;
+    const maskCtx = buildMask();
+    for (let r = 0; r < rows; r++) {
+      for (let q = 0; q < cols; q++) {
+        const n = Math.random();
+        const cx = q * CELL_X + CELL_X / 2, cy = r * CELL_Y + CELL_Y / 2;
+        let mask = false;
+        try { mask = maskCtx.getImageData(Math.min(W - 1, cx | 0), Math.min(H - 1, cy | 0), 1, 1).data[0] > 120; } catch (e) {}
+        cells.push({
+          x: cx,
+          y: cy,
+          g: GLYPHS[(Math.random() * GLYPHS.length) | 0],
+          ph: (q * 0.42 + r * 0.31),
+          w: 0.35 + Math.random() * 0.65,
+          mask
+        });
+      }
+    }
+    document.getElementById('g').textContent = cells.length;
+  }
+
+  function resize() {
+    W = innerWidth; H = innerHeight;
+    c.width = W * DPR; c.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    build();
+  }
+
+  function loop() {
+    t += 0.016;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (let i = 0; i < cells.length; i++) {
+      const o = cells[i];
+      let dx = o.x - mx, dy = o.y - my;
+      let d = Math.sqrt(dx * dx + dy * dy);
+      let infl = d < 260 ? Math.exp(-d / 130) : 0;
+      if (d < 1) d = 1;
+
+      const wave = Math.sin(o.x * 0.008 + o.y * 0.011 - t * 1.6 + o.ph);
+      const ang = Math.atan2(dy, dx);
+      const push = down ? -1 : 1;
+      const ox = Math.cos(ang) * infl * 46 * push;
+      const oy = Math.sin(ang) * infl * 46 * push;
+
+      const scale = 1 + wave * 0.14 + infl * 1.15 + (o.mask ? 0.38 : 0);
+      let alpha = 0.10 + 0.16 * (wave * 0.5 + 0.5) + infl * 0.85;
+      alpha = o.mask ? alpha + 0.5 : alpha * 0.62;
+      const glyph = o.mask ? 'DENISEBEST'[(i + ((t * 3) | 0)) % 10] : o.g;
+
+      ctx.font = (12 * scale * (0.8 + o.w * 0.4)).toFixed(1) + 'px ' + getComputedStyle(document.body).fontFamily;
+      ctx.fillStyle = 'rgba(255,255,255,' + Math.min(1, alpha).toFixed(3) + ')';
+
+      if (infl > 0.03) {
+        ctx.save();
+        ctx.translate(o.x + ox, o.y + oy);
+        ctx.rotate(ang * infl * 0.9 * push);
+        ctx.fillText(glyph, 0, 0);
+        ctx.restore();
+      } else {
+        ctx.fillText(glyph, o.x + ox, o.y + oy + wave * 2.2);
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  addEventListener('resize', resize);
+  addEventListener('pointermove', e => {
+    mx = e.clientX; my = e.clientY;
+    cur.style.transform = `translate(${mx}px, ${my}px)`;
+  });
+  addEventListener('pointerdown', () => { down = true; cur.classList.add('on'); });
+  addEventListener('pointerup', () => { down = false; cur.classList.remove('on'); });
+  addEventListener('pointerleave', () => { mx = -9999; my = -9999; });
+
+  resize();
+  loop();
+})();
+</script>
+</body>
+</html>
